@@ -1,0 +1,46 @@
+---
+- name: Upgrade RHEL 9 minor version using local repositories
+  hosts: rhel9_nodes
+  become: true
+  serial: 1  # Remove or adjust (e.g., "25%") if updating standalone nodes concurrently
+
+  tasks:
+    - name: Verify target RHEL 9.8 local repositories are enabled
+      ansible.builtin.command: dnf repolist --enabled --disableplugin=subscription-manager
+      register: repolist_out
+      changed_when: false
+      failed_when: "'dvd-BaseOS' not in repolist_out.stdout or 'dvd-AppStream' not in repolist_out.stdout"
+
+    - name: Clean DNF cache to pick up 9.8 repodata
+      ansible.builtin.command: dnf clean all --disableplugin=subscription-manager
+      changed_when: true
+
+    - name: Upgrade all packages to RHEL 9.8
+      ansible.builtin.dnf:
+        name: "*"
+        state: latest
+        disable_plugin:
+          - subscription-manager
+        update_cache: true
+      register: dnf_upgrade
+
+    - name: Check if reboot is required
+      ansible.builtin.command: needs-restarting -r
+      register: reboot_required
+      failed_when: false
+      changed_when: false
+
+    - name: Reboot host to load new kernel and libraries
+      ansible.builtin.reboot:
+        msg: "Rebooting after RHEL 9.8 minor upgrade"
+        reboot_timeout: 600
+      when: reboot_required.rc == 1
+
+    - name: Verify new OS release version
+      ansible.builtin.command: cat /etc/redhat-release
+      register: release_ver
+      changed_when: false
+
+    - name: Display updated RHEL version
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} is now running {{ release_ver.stdout }}"
