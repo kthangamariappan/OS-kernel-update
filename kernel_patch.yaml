@@ -1,6 +1,6 @@
 ---
 - name: Upgrade RHEL 9 minor version using local repositories
-  hosts: rhel9_nodes
+  hosts: all
   become: true
   serial: 1  # Remove or adjust (e.g., "25%") if updating standalone nodes concurrently
 
